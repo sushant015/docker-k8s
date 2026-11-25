@@ -1,0 +1,58 @@
+##############################################################################
+# Example tfvars for the dev environment
+# Copy to terraform.tfvars and fill in your values.
+# Never commit terraform.tfvars to source control.
+##############################################################################
+
+# ── Required ──────────────────────────────────────────────────────────────
+project_id = "your-gcp-project-id"   # <-- REQUIRED: replace with actual project
+
+# ── API management ────────────────────────────────────────────────────────
+# Set to false if your Terraform identity lacks roles/serviceusage.serviceUsageAdmin
+# and enable APIs manually (see README → Troubleshooting).
+enable_apis = true
+
+# ── GCP APIs to enable ────────────────────────────────────────────────────
+# Default list covers everything needed for GKE. Add extras as needed.
+gcp_services = [
+  "compute.googleapis.com",
+  "container.googleapis.com",
+  "iam.googleapis.com",
+  "cloudresourcemanager.googleapis.com",
+  "logging.googleapis.com",
+  "monitoring.googleapis.com",
+  "stackdriver.googleapis.com",
+  "artifactregistry.googleapis.com",
+  "servicenetworking.googleapis.com",
+]
+
+# ── Optional overrides (defaults shown) ───────────────────────────────────
+region          = "us-east1"
+cluster_name    = "gke-dev-cluster"
+release_channel = "REGULAR"
+
+# Node pool
+min_node_count = 1
+max_node_count = 3
+machine_type   = "e2-standard-4"
+disk_size_gb   = 100
+
+# CIDR ranges
+subnet_cidr   = "10.0.0.0/20"
+pods_cidr     = "10.4.0.0/14"
+services_cidr = "10.0.32.0/20"
+
+# Restrict master access in production!
+master_authorized_networks = [
+  {
+    cidr_block   = "0.0.0.0/0"
+    display_name = "all (restrict in production)"
+  }
+]
+
+# Labels
+labels = {
+  env        = "dev"
+  managed-by = "terraform"
+  team       = "platform"
+}
