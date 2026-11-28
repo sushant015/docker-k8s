@@ -5,10 +5,10 @@
 replicaCount: 1
 
 image:
-  # -- Container image repository (uses local image by default)
-  repository: weather-service
+  # -- Container image repository (GCP Artifact Registry or local image)
+  repository: us-east1-docker.pkg.dev/project-37b75b67-15f0-41f2-8d5/microservices/weather-service
   pullPolicy: IfNotPresent
-  tag: "local"
+  tag: "0.1.0"
 
 imagePullSecrets: []
 

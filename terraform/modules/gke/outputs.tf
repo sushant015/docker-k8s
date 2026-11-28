@@ -29,6 +29,11 @@ output "cluster_location" {
   value       = google_container_cluster.primary.location
 }
 
+output "master_version" {
+  description = "The current master Kubernetes version"
+  value       = google_container_cluster.primary.master_version
+}
+
 output "node_zones" {
   description = <<-EOT
     The zones where node pool nodes are actually running.

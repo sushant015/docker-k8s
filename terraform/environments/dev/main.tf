@@ -7,7 +7,7 @@
 ##############################################################################
 
 locals {
-  services_file = var.services_config_file != "" ? var.services_config_file : "${path.module}/../../../../environments/dev/services.yaml"
+  services_file = var.services_config_file != "" ? var.services_config_file : "${path.module}/../../../environments/dev/services.yaml"
   config        = yamldecode(file(local.services_file))
 
   # Normalized map of microservices to deploy
@@ -44,24 +44,28 @@ resource "helm_release" "services" {
 
   name      = each.key
   namespace = module.gke_namespace.name
-  chart     = "${path.module}/../../../../helm/${each.key}"
+  chart     = "${path.module}/../../../helm/${each.key}"
   version   = each.value.version
 
-  dynamic "set" {
-    for_each = var.image_tag_override != "" ? [var.image_tag_override] : []
-    content {
+  set = concat(
+    # Set image.tag directly from the version specified in services.yaml
+    [{
       name  = "image.tag"
-      value = set.value
-    }
-  }
-
-  dynamic "set" {
-    for_each = var.replica_count_override > 0 ? [var.replica_count_override] : []
-    content {
+      value = each.value.version
+    }],
+    var.image_repository_prefix != "" ? [{
+      name  = "image.repository"
+      value = "${var.image_repository_prefix}/${each.key}"
+    }] : [],
+    var.image_tag_override != "" ? [{
+      name  = "image.tag"
+      value = var.image_tag_override
+    }] : [],
+    var.replica_count_override > 0 ? [{
       name  = "replicaCount"
-      value = set.value
-    }
-  }
+      value = tostring(var.replica_count_override)
+    }] : []
+  )
 
   wait          = false
   recreate_pods = false

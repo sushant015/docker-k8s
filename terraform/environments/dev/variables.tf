@@ -31,6 +31,12 @@ variable "services_config_file" {
   default     = ""
 }
 
+variable "image_repository_prefix" {
+  description = "Optional container registry prefix (e.g. us-east1-docker.pkg.dev/PROJECT_ID/repo). Empty uses chart default."
+  type        = string
+  default     = ""
+}
+
 variable "image_tag_override" {
   description = "Optional override for container image tag across dev microservices (empty uses Helm chart default)"
   type        = string

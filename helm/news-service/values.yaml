@@ -7,11 +7,11 @@
 replicaCount: 1
 
 image:
-  # -- Container image repository (uses local image by default)
-  repository: news-service
+  # -- Container image repository (GCP Artifact Registry or local image)
+  repository: us-east1-docker.pkg.dev/project-37b75b67-15f0-41f2-8d5/microservices/news-service
   pullPolicy: IfNotPresent
-  # -- Overrides the image tag. Defaults to "local".
-  tag: "local"
+  # -- Overrides the image tag. Defaults to "0.1.0".
+  tag: "0.1.0"
 
 # -- Image pull secrets for private registries
 imagePullSecrets: []

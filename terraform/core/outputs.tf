@@ -14,6 +14,11 @@ output "cluster_location" {
   value       = module.gke.cluster_location
 }
 
+output "master_version" {
+  description = "Current GKE master Kubernetes version"
+  value       = module.gke.master_version
+}
+
 output "cluster_endpoint" {
   description = "GKE control-plane endpoint (sensitive)"
   value       = module.gke.cluster_endpoint

@@ -70,6 +70,8 @@ module "gke" {
   machine_type               = var.machine_type
   disk_size_gb               = var.disk_size_gb
   release_channel            = var.release_channel
+  kubernetes_version         = var.kubernetes_version
+  enable_binary_authorization = var.enable_binary_authorization
   master_authorized_networks = var.master_authorized_networks
 
   labels = var.labels

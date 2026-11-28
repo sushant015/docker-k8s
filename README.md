@@ -26,6 +26,7 @@
 - [Testing Endpoints Locally](#testing-endpoints-locally)
 - [Troubleshooting](#troubleshooting)
 - [Security Controls](#security-controls)
+- [Future Tasks & Roadmap](#future-tasks--roadmap)
 
 ---
 
@@ -333,6 +334,75 @@ Update the `image.repository` field in [`environments/dev/services.yaml`](enviro
 * **Non-Root Containers**: Dockerfiles enforce `USER appuser` (UID 1000).
 * **Hardened SecurityContext**: Containers enforce `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, and drop all Linux capabilities (`drop: ["ALL"]`).
 * **Shielded Nodes**: Secure Boot and integrity monitoring enabled across all GKE nodes.
+
+---
+
+## Future Tasks & Roadmap
+
+The following tasks are planned for upcoming iterations to evolve this platform into an enterprise-ready GitOps pipeline:
+
+### 1. BuildKit Integration for Docker Image Builds
+* **Objective**: Leverage Docker BuildKit (`DOCKER_BUILDKIT=1` or `docker buildx`) for faster, optimized, and multi-architecture image compilation.
+* **Key Improvements**:
+  * Utilize cache mounts (`RUN --mount=type=cache,target=/root/.npm`) to avoid re-downloading npm packages across rebuilds.
+  * Multi-platform builds (`--platform linux/amd64,linux/arm64`) to ensure seamless execution on Apple Silicon (M-series) workstations and x86 GCP node pools.
+  * Secret mounting (`--mount=type=secret`) for secure private dependency ingestion during container build time.
+
+### 2. GCP Artifact Registry Integration & Remote Helm Deployments
+* **Objective**: Replace local Docker images with container images hosted in Google Cloud Artifact Registry.
+* **Key Improvements**:
+  * Add a dedicated Artifact Registry Terraform resource within `terraform/core`.
+  * Create a CI/CD build script or GitHub Actions workflow to tag images with Git commit SHA and push to `us-east1-docker.pkg.dev/<PROJECT_ID>/microservices/`.
+  * Update Helm charts to pull remote images with configurable registry, tag, and image pull secrets where required.
+
+### 3. Umbrella Helm Chart
+* **Objective**: Eliminate individual standalone Helm charts for each microservice and transition to a centralized **Umbrella Chart**.
+* **Key Improvements**:
+  * Create `helm/app-umbrella` with subchart dependencies defined in `Chart.yaml`:
+    ```yaml
+    dependencies:
+      - name: news-service
+        version: 0.1.0
+        repository: "file://../news-service"
+      - name: weather-service
+        version: 0.1.0
+        repository: "file://../weather-service"
+    ```
+  * Manage global configurations (shared domain, ingress, environment labels, secrets) and per-service overrides from a single, unified `values.yaml`.
+
+### 4. Inter-Service Communication & Service Mesh Readiness
+* **Objective**: Enable direct, secure communication between microservices inside the cluster.
+* **Key Improvements**:
+  * Consume services via Kubernetes in-cluster DNS service discovery:
+    `http://<service-name>.<namespace>.svc.cluster.local:80`
+    *(e.g., `news-service` calling `weather-service.news.svc.cluster.local` to enrich news articles with city weather).*
+  * Implement mutual TLS (mTLS) or Kubernetes `NetworkPolicy` resources to enforce strict zero-trust pod-to-pod communication rules.
+  * Add distributed tracing headers (OpenTelemetry/W3C TraceContext) across service hops.
+
+### 5. Automated Project Creation with Billing Account in Terraform Core
+* **Objective**: Support full bootstrap automation by creating new GCP projects on demand via Terraform instead of requiring a pre-existing project.
+* **Key Improvements**:
+  * Add `google_project` and `google_project_service` resources in `terraform/core`:
+    ```hcl
+    resource "google_project" "env_project" {
+      name            = var.project_name
+      project_id      = var.project_id
+      billing_account = var.billing_account_id
+      org_id          = var.org_id
+    }
+    ```
+  * Enable automatic API activation and service account permission binding immediately following project creation.
+
+### 6. Generic, Reusable Multi-Environment Terraform Architecture
+* **Objective**: Remove code duplication between environments (`dev`, `staging`, `prod`) by refactoring `terraform/core` and `terraform/environments` into reusable root modules.
+* **Key Improvements**:
+  * Promote root configurations into parameter-driven modules or adopt a clean directory pattern with environment `.tfvars` files:
+    ```bash
+    # Single codebase applied with environment inputs
+    terraform apply -var-file=config/dev.tfvars
+    terraform apply -var-file=config/prod.tfvars
+    ```
+  * Integrate Terraform Workspaces or Terragrunt for DRY state management, allowing any environment to provision its own project, GKE cluster, namespace, and applications with zero code duplication.
 
 ---
 

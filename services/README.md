@@ -1,122 +1,119 @@
-# Microservices — Local Docker Build Guide
+# Microservices — Docker Build & Artifact Registry Guide
 
-This directory contains standalone microservices that run inside the Kubernetes cluster or locally via Docker.
+This directory contains standalone microservices packaged with multi-stage Dockerfiles.
 
 ## Services Overview
 
-| Service | Description | Internal Port | Local Port | Health Endpoint |
-|---|---|---|---|---|
-| **`news-service`** | Mock tech news API | `3000` | `3000` | `GET /healthz` |
-| **`weather-service`** | Mock weather & forecast API | `3000` | `3001` | `GET /healthz` |
+| Service | Description | Internal Port | Local Port | Health Endpoint | Default Version |
+|---|---|---|---|---|---|
+| **`news-service`** | Mock tech news API | `3000` | `3000` | `GET /healthz` | `0.1.0` |
+| **`weather-service`** | Mock weather & forecast API | `3000` | `3001` | `GET /healthz` | `0.1.0` |
 
 ---
 
-## 1. Build Docker Images Locally
+## 1. Create Artifact Registry (One-time Setup)
 
-Run these commands from the `services/` directory:
+Before pushing images, provision the Artifact Registry repository using Terraform:
 
-### Build `news-service`
 ```bash
-cd /Users/sushantbhatnagar/projects/github/docker-k8s/services/news-service
+cd /Users/sushantbhatnagar/projects/github/docker-k8s/terraform/global
 
-# Build local tag
-docker build -t news-service:local .
+terraform init
+terraform apply
+```
+This provisions a Docker repository at:
+`us-east1-docker.pkg.dev/<PROJECT_ID>/microservices`
 
-# Also tag with chart version if needed
-docker build -t news-service:0.1.0 .
+---
+
+## 2. Authenticate Docker with Artifact Registry
+
+Run once on your workstation to allow Docker to push to GCP:
+
+```bash
+gcloud auth configure-docker us-east1-docker.pkg.dev
 ```
 
-### Build `weather-service`
+---
+
+## 3. Build & Push Docker Images with `0.1.0` Tag
+
+Set your project variables:
 ```bash
-cd /Users/sushantbhatnagar/projects/github/docker-k8s/services/weather-service
-
-# Build local tag
-docker build -t weather-service:local .
-
-# Also tag with chart version if needed
-docker build -t weather-service:0.1.0 .
+PROJECT_ID="project-37b75b67-15f0-41f2-8d5"  # replace with your GCP project ID
+REGION="us-east1"
+REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/microservices"
+VERSION="0.1.0"
 ```
 
-### Or build both in one command (from `services/` directory)
+### Option A: Build and Push Both Services in One Command
+
+> **Important (Apple Silicon / Mac M-series)**: GKE nodes run on `linux/amd64` (x86_64). You must pass `--platform linux/amd64` when building on an ARM-based Mac so that GKE nodes can execute the container.
+
 ```bash
 cd /Users/sushantbhatnagar/projects/github/docker-k8s/services
 
-docker build -t news-service:local ./news-service && \
-docker build -t weather-service:local ./weather-service
+# 1. Build images directly tagged for Artifact Registry (linux/amd64 for GKE)
+docker build --platform linux/amd64 -t ${REGISTRY}/news-service:${VERSION} ./news-service && \
+docker build --platform linux/amd64 -t ${REGISTRY}/weather-service:${VERSION} ./weather-service
+
+# 2. Push both images to Artifact Registry
+docker push ${REGISTRY}/news-service:${VERSION} && \
+docker push ${REGISTRY}/weather-service:${VERSION}
+```
+
+### Option B: Build and Push Individually
+
+#### `news-service`
+```bash
+cd /Users/sushantbhatnagar/projects/github/docker-k8s/services/news-service
+
+# Build with 0.1.0 tag for linux/amd64
+docker build --platform linux/amd64 -t ${REGISTRY}/news-service:0.1.0 .
+
+# Push to Artifact Registry
+docker push ${REGISTRY}/news-service:0.1.0
+```
+
+#### `weather-service`
+```bash
+cd /Users/sushantbhatnagar/projects/github/docker-k8s/services/weather-service
+
+# Build with 0.1.0 tag for linux/amd64
+docker build --platform linux/amd64 -t ${REGISTRY}/weather-service:0.1.0 .
+
+# Push to Artifact Registry
+docker push ${REGISTRY}/weather-service:0.1.0
 ```
 
 ---
 
-## 2. Test Containers Locally
+## 4. Deploy to GKE via Terraform
 
-Run both containers on your machine:
+Once images are pushed to Artifact Registry, GKE worker nodes can pull them without `ImagePullBackOff` errors:
 
 ```bash
-# Run news-service on host port 3000
-docker run -d --name news-service-local -p 3000:3000 news-service:local
+cd /Users/sushantbhatnagar/projects/github/docker-k8s/terraform/environments/dev
 
-# Run weather-service on host port 3001
-docker run -d --name weather-service-local -p 3001:3000 weather-service:local
+terraform plan
+terraform apply
 ```
 
-### Verify Endpoints:
+---
+
+## 5. Local Container Testing (Optional)
+
+You can also test containers locally without pushing to GCP:
+
 ```bash
-# news-service
-curl http://localhost:3000/healthz
+# Run containers locally
+docker run -d --name news-service-local -p 3000:3000 ${REGISTRY}/news-service:0.1.0
+docker run -d --name weather-service-local -p 3001:3000 ${REGISTRY}/weather-service:0.1.0
+
+# Verify endpoints
 curl http://localhost:3000/api/news
-curl http://localhost:3000/api/news/categories/all
-
-# weather-service
-curl http://localhost:3001/healthz
 curl http://localhost:3001/api/weather
-curl http://localhost:3001/api/weather/London
-curl http://localhost:3001/api/weather/alerts/current
-```
 
-### Stop Local Containers:
-```bash
+# Clean up local containers
 docker rm -f news-service-local weather-service-local
 ```
-
----
-
-## 3. Using Local Images in Kubernetes
-
-The Helm charts in `helm/` are configured with:
-- `image.repository: news-service` (or `weather-service`)
-- `image.tag: "local"`
-- `image.pullPolicy: IfNotPresent`
-
-### If using Docker Desktop / Minikube / Kind:
-Local images are directly accessible by Kubernetes! No registry push is needed.
-- **Docker Desktop Kubernetes**: Images built with `docker build` are immediately available.
-- **Kind**: Load images into cluster:
-  ```bash
-  kind load docker-image news-service:local
-  kind load docker-image weather-service:local
-  ```
-- **Minikube**: Build inside minikube's Docker daemon:
-  ```bash
-  eval $(minikube docker-env)
-  docker build -t news-service:local ./news-service
-  docker build -t weather-service:local ./weather-service
-  ```
-
-### If deploying to remote GKE cluster:
-Nodes on GKE cannot access your local laptop's Docker daemon directly unless pushed to a registry:
-```bash
-PROJECT_ID="your-gcp-project-id"
-REGION="us-east1"
-
-# Configure auth
-gcloud auth configure-docker ${REGION}-docker.pkg.dev
-
-# Tag images
-docker tag news-service:local ${REGION}-docker.pkg.dev/${PROJECT_ID}/news-service/news-service:local
-docker tag weather-service:local ${REGION}-docker.pkg.dev/${PROJECT_ID}/weather-service/weather-service:local
-
-# Push images
-docker push ${REGION}-docker.pkg.dev/${PROJECT_ID}/news-service/news-service:local
-docker push ${REGION}-docker.pkg.dev/${PROJECT_ID}/weather-service/weather-service:local
-```
-Then update `environments/dev/services.yaml` with the repository path if needed, or keep `news-service:local` for local Kubernetes.

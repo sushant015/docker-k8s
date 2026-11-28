@@ -17,6 +17,8 @@ node_zones = ["us-east1-b"]   # dev: 1 zone; prod: [] for all zones
 # ── Cluster ───────────────────────────────────────────────────────────────
 cluster_name    = "gke-dev-cluster"
 release_channel = "REGULAR"
+kubernetes_version = "1.36.4-gke.2377000"
+enable_binary_authorization = false
 
 # ── Node pool ─────────────────────────────────────────────────────────────
 min_node_count = 1

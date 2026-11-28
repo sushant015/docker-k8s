@@ -8,5 +8,8 @@ cluster_name = "gke-dev-cluster"
 # ── Target Kubernetes namespace for all microservices
 namespace    = "news"
 
+# ── Artifact Registry image repository prefix
+image_repository_prefix = "us-east1-docker.pkg.dev/your-gcp-project-id/microservices"
+
 # ── Optional: custom path to services.yaml (defaults to environments/dev/services.yaml)
 # services_config_file = "../../../../environments/dev/services.yaml"

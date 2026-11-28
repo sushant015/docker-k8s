@@ -60,6 +60,8 @@ resource "google_container_cluster" "primary" {
   name     = var.cluster_name
   location = var.region # always regional (control plane spans all zones)
 
+  min_master_version = var.kubernetes_version
+
   # Restrict node zones when node_zones is provided.
   # null → omit the field → GKE picks all zones in the region.
   node_locations = local.effective_node_zones
@@ -133,7 +135,7 @@ resource "google_container_cluster" "primary" {
 
   # ── Binary Authorization ─────────────────────────────────────────────────
   binary_authorization {
-    evaluation_mode = "PROJECT_SINGLETON_POLICY_ENFORCE"
+    evaluation_mode = var.enable_binary_authorization ? "PROJECT_SINGLETON_POLICY_ENFORCE" : "DISABLED"
   }
 
   # ── Logging & Monitoring ─────────────────────────────────────────────────
@@ -188,6 +190,8 @@ resource "google_container_node_pool" "primary_nodes" {
   name     = "${var.cluster_name}-node-pool"
   location = var.region # regional — matches the cluster location
   cluster  = google_container_cluster.primary.name
+
+  version = var.kubernetes_version
 
   # Pin node pool to specific zones when provided; null = all regional zones.
   node_locations = local.effective_node_zones

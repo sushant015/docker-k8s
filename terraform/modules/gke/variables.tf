@@ -111,6 +111,18 @@ variable "release_channel" {
   }
 }
 
+variable "kubernetes_version" {
+  description = "Kubernetes version for the GKE cluster master and node pool"
+  type        = string
+  default     = "1.36.4-gke.2377000"
+}
+
+variable "enable_binary_authorization" {
+  description = "Enable Binary Authorization policy enforcement (requires attestors/signatures; keep false for dev)"
+  type        = bool
+  default     = false
+}
+
 variable "master_authorized_networks" {
   description = "List of CIDR blocks allowed to access the Kubernetes master endpoint"
   type = list(object({

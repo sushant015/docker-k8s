@@ -79,6 +79,14 @@ terraform/
 ├── .gitignore
 ├── README.md                          # This documentation file
 │
+├── global/                            # Global shared resources (Artifact Registry, etc.)
+│   ├── main.tf                        # Invokes artifact_registry module
+│   ├── variables.tf                   # project_id, location, repository_id
+│   ├── outputs.tf                     # repository_url, docker_auth_command
+│   ├── versions.tf                    # Google provider configuration
+│   ├── terraform.tfvars               # Active global variables (gitignored)
+│   └── terraform.tfvars.example
+│
 ├── core/                              # TIER 1: Core cluster & networking infrastructure
 │   ├── main.tf                        # Invokes project_services, vpc, and gke modules
 │   ├── variables.tf                   # Variables for project, region, cluster, CIDRs, node pool

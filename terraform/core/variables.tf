@@ -73,6 +73,18 @@ variable "release_channel" {
   default     = "REGULAR"
 }
 
+variable "kubernetes_version" {
+  description = "Kubernetes version for GKE master and node pool"
+  type        = string
+  default     = "1.36.4-gke.2377000"
+}
+
+variable "enable_binary_authorization" {
+  description = "Enable Binary Authorization policy enforcement"
+  type        = bool
+  default     = false
+}
+
 # ── Networking ────────────────────────────────────────────────────────────
 
 variable "subnet_cidr" {

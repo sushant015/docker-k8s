@@ -1,0 +1,4 @@
+project_id    = "your-gcp-project-id"
+location      = "us-east1"
+repository_id = "microservices"
+description   = "Docker repository for microservices"

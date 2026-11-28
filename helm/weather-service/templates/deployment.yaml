@@ -1,17 +1,17 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "news-service.fullname" . }}
+  name: {{ include "weather-service.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "news-service.labels" . | nindent 4 }}
+    {{- include "weather-service.labels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "news-service.selectorLabels" . | nindent 6 }}
+      {{- include "weather-service.selectorLabels" . | nindent 6 }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -20,7 +20,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "news-service.labels" . | nindent 8 }}
+        {{- include "weather-service.labels" . | nindent 8 }}
       annotations:
         {{- toYaml .Values.podAnnotations | nindent 8 }}
     spec:
@@ -28,7 +28,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "news-service.serviceAccountName" . }}
+      serviceAccountName: {{ include "weather-service.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:

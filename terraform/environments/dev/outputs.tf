@@ -29,6 +29,6 @@ output "port_forward_commands" {
   description = "Commands to port-forward each deployed service locally"
   value = {
     for k, v in local.services :
-    k => "kubectl port-forward svc/${k} 3000:80 -n ${module.gke_namespace.name}"
+    k => "kubectl port-forward svc/${k} ${k == "weather-service" ? "3001" : "3000"}:80 -n ${module.gke_namespace.name}"
   }
 }

@@ -4,7 +4,7 @@
 #              annotations. Use one instance per logical domain/team.
 ##############################################################################
 
-resource "kubernetes_namespace" "this" {
+resource "kubernetes_namespace_v1" "this" {
   metadata {
     name = var.name
 
