@@ -1,0 +1,27 @@
+{
+  "name": "news-service",
+  "version": "1.0.0",
+  "description": "News microservice – returns a mock list of news articles",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "test": "jest --coverage"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "helmet": "^7.1.0",
+    "morgan": "^1.10.0",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2",
+    "jest": "^29.7.0",
+    "supertest": "^6.3.4"
+  },
+  "engines": {
+    "node": ">=20.x"
+  },
+  "keywords": ["news", "microservice", "nodejs"],
+  "license": "MIT"
+}

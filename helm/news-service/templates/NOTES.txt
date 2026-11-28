@@ -1,0 +1,11 @@
+1. News Service has been deployed to namespace {{ .Release.Namespace }}!
+
+2. Get the service URL:
+   kubectl get svc {{ include "news-service.fullname" . }} -n {{ .Release.Namespace }}
+
+3. Port-forward for local testing:
+   kubectl port-forward svc/{{ include "news-service.fullname" . }} 3000:80 -n {{ .Release.Namespace }}
+   Then open: http://localhost:3000/api/news
+
+4. Check pod status:
+   kubectl get pods -l app.kubernetes.io/name={{ include "news-service.name" . }} -n {{ .Release.Namespace }}

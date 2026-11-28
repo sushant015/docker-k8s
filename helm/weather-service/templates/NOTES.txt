@@ -1,0 +1,11 @@
+1. Weather Service has been deployed to namespace {{ .Release.Namespace }}!
+
+2. Get the service URL:
+   kubectl get svc {{ include "weather-service.fullname" . }} -n {{ .Release.Namespace }}
+
+3. Port-forward for local testing:
+   kubectl port-forward svc/{{ include "weather-service.fullname" . }} 3001:80 -n {{ .Release.Namespace }}
+   Then open: http://localhost:3001/api/weather
+
+4. Check pod status:
+   kubectl get pods -l app.kubernetes.io/name={{ include "weather-service.name" . }} -n {{ .Release.Namespace }}

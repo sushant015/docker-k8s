@@ -1,75 +1,71 @@
 ##############################################################################
 # Root: dev environment
-# Description: Wires the project_services, VPC and GKE modules for dev
+# Description: Connects to existing GKE cluster (created by terraform/core),
+#              creates the environment namespace via module.gke_namespace,
+#              and deploys microservices specified in environments/dev/services.yaml
+#              under that single namespace using each service's Helm chart.
 ##############################################################################
 
-##############################################################################
-# 1. Enable required GCP APIs first
-#    Set enable_apis = false in terraform.tfvars if your Terraform identity
-#    lacks roles/serviceusage.serviceUsageAdmin, then enable APIs manually.
-##############################################################################
+locals {
+  services_file = var.services_config_file != "" ? var.services_config_file : "${path.module}/../../../../environments/dev/services.yaml"
+  config        = yamldecode(file(local.services_file))
 
-module "project_services" {
-  source = "../../modules/project_services"
-
-  count = var.enable_apis ? 1 : 0
-
-  project_id         = var.project_id
-  services           = var.gcp_services
-  disable_on_destroy = false
+  # Normalized map of microservices to deploy
+  services = {
+    for svc in local.config.microservices :
+    svc.name => {
+      name    = svc.name
+      version = lookup(svc, "version", "0.1.0")
+    }
+  }
 }
 
-##############################################################################
-# 2. VPC Module
-##############################################################################
+# ── Create the environment namespace using the gke_namespace module ─────────
+module "gke_namespace" {
+  source = "../../modules/gke_namespace"
 
-module "vpc" {
-  source = "../../modules/vpc"
+  name = var.namespace
 
-  depends_on = [module.project_services]
+  labels = {
+    environment = "dev"
+    managed-by  = "terraform"
+  }
 
-  project_id          = var.project_id
-  region              = var.region
-  network_name        = "${var.cluster_name}-vpc"
-  subnet_name         = "${var.cluster_name}-subnet"
-  subnet_cidr         = var.subnet_cidr
-  pods_range_name     = "pods"
-  pods_cidr           = var.pods_cidr
-  services_range_name = "services"
-  services_cidr       = var.services_cidr
+  annotations = {
+    "docker-k8s.io/environment" = "dev"
+  }
 }
 
-##############################################################################
-# 3. GKE Module
-##############################################################################
+# ── Deploy microservices via Helm under the common namespace ────────────────
+# Standard practice: Container specifications (image, tag, ports, probes)
+# are maintained inside each service's Helm chart (values.yaml).
+resource "helm_release" "services" {
+  for_each = local.services
 
-module "gke" {
-  source = "../../modules/gke"
+  name      = each.key
+  namespace = module.gke_namespace.name
+  chart     = "${path.module}/../../../../helm/${each.key}"
+  version   = each.value.version
 
-  depends_on = [module.project_services]
+  dynamic "set" {
+    for_each = var.image_tag_override != "" ? [var.image_tag_override] : []
+    content {
+      name  = "image.tag"
+      value = set.value
+    }
+  }
 
-  project_id   = var.project_id
-  region       = var.region
-  cluster_name = var.cluster_name
+  dynamic "set" {
+    for_each = var.replica_count_override > 0 ? [var.replica_count_override] : []
+    content {
+      name  = "replicaCount"
+      value = set.value
+    }
+  }
 
-  # Zone configuration — dev: single zone to reduce cost
-  node_zones = var.node_zones
+  wait          = false
+  recreate_pods = false
+  timeout       = 300
 
-  # Networking (outputs from VPC module)
-  network_name        = module.vpc.network_name
-  subnet_name         = module.vpc.subnet_name
-  pods_range_name     = module.vpc.pods_range_name
-  services_range_name = module.vpc.services_range_name
-
-  # Node pool sizing
-  min_node_count = var.min_node_count
-  max_node_count = var.max_node_count
-  machine_type   = var.machine_type
-  disk_size_gb   = var.disk_size_gb
-
-  # Cluster config
-  release_channel            = var.release_channel
-  master_authorized_networks = var.master_authorized_networks
-
-  labels = var.labels
+  depends_on = [module.gke_namespace]
 }

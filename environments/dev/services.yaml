@@ -1,0 +1,6 @@
+microservices:
+  - name: news-service
+    version: "0.1.0"
+
+  - name: weather-service
+    version: "0.1.0"
