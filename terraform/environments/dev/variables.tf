@@ -59,6 +59,17 @@ variable "cluster_name" {
   default     = "gke-dev-cluster"
 }
 
+variable "node_zones" {
+  description = <<-EOT
+    Zones within the region where GKE nodes are provisioned.
+    - []               → all zones in the region (HA / production)
+    - ["us-east1-b"]   → single zone (dev — lower cost, 1 zone)
+    - ["us-east1-b","us-east1-c"] → two zones
+  EOT
+  type        = list(string)
+  default     = ["us-east1-b"] # dev default: single zone to minimise cost
+}
+
 variable "release_channel" {
   description = "GKE release channel (RAPID, REGULAR, STABLE)"
   type        = string

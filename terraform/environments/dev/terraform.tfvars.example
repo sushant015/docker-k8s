@@ -31,6 +31,11 @@ region          = "us-east1"
 cluster_name    = "gke-dev-cluster"
 release_channel = "REGULAR"
 
+# ── Zone configuration ────────────────────────────────────────────────────
+# Dev: single zone = lower cost (nodes run in one zone only).
+# Production: set to [] to let GKE spread across all zones in the region (HA).
+node_zones = ["us-east1-b"]
+
 # Node pool
 min_node_count = 1
 max_node_count = 3

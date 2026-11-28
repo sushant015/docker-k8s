@@ -52,6 +52,9 @@ module "gke" {
   region       = var.region
   cluster_name = var.cluster_name
 
+  # Zone configuration — dev: single zone to reduce cost
+  node_zones = var.node_zones
+
   # Networking (outputs from VPC module)
   network_name        = module.vpc.network_name
   subnet_name         = module.vpc.subnet_name

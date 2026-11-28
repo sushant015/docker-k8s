@@ -1,10 +1,19 @@
 ##############################################################################
 # Module: GKE
-# Description: Creates a private GKE cluster with a managed node pool
+# Description: Creates a private GKE cluster with a managed node pool.
+#
+# Zone behaviour:
+#   var.node_zones = []              → regional cluster, GKE picks all zones
+#   var.node_zones = ["us-east1-b"] → single-zone node pool (dev/cost saving)
+#   var.node_zones = ["us-east1-b", "us-east1-c"] → two specific zones
 ##############################################################################
 
 locals {
   master_ipv4_cidr = "172.16.0.0/28"
+
+  # When node_zones is empty, omit the field so GKE uses all regional zones.
+  # When provided, pass them through to both the cluster and the node pool.
+  effective_node_zones = length(var.node_zones) > 0 ? var.node_zones : null
 }
 
 ##############################################################################
@@ -49,7 +58,11 @@ resource "google_project_iam_member" "gke_node_sa_roles" {
 resource "google_container_cluster" "primary" {
   project  = var.project_id
   name     = var.cluster_name
-  location = var.region
+  location = var.region # always regional (control plane spans all zones)
+
+  # Restrict node zones when node_zones is provided.
+  # null → omit the field → GKE picks all zones in the region.
+  node_locations = local.effective_node_zones
 
   # Remove the default node pool after creation; we manage our own.
   remove_default_node_pool = true
@@ -160,6 +173,9 @@ resource "google_container_cluster" "primary" {
     ]
   }
 
+  # Disable Terraform deletion protection
+  deletion_protection = false
+
   depends_on = [google_project_iam_member.gke_node_sa_roles]
 }
 
@@ -168,10 +184,13 @@ resource "google_container_cluster" "primary" {
 ##############################################################################
 
 resource "google_container_node_pool" "primary_nodes" {
-  project    = var.project_id
-  name       = "${var.cluster_name}-node-pool"
-  location   = var.region
-  cluster    = google_container_cluster.primary.name
+  project  = var.project_id
+  name     = "${var.cluster_name}-node-pool"
+  location = var.region # regional — matches the cluster location
+  cluster  = google_container_cluster.primary.name
+
+  # Pin node pool to specific zones when provided; null = all regional zones.
+  node_locations = local.effective_node_zones
 
   # ── Autoscaling ──────────────────────────────────────────────────────────
   autoscaling {

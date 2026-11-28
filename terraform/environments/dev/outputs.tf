@@ -17,6 +17,11 @@ output "cluster_location" {
   value       = module.gke.cluster_location
 }
 
+output "node_zones" {
+  description = "Zones where GKE nodes are running"
+  value       = module.gke.node_zones
+}
+
 output "cluster_endpoint" {
   description = "GKE cluster API endpoint (sensitive)"
   value       = module.gke.cluster_endpoint

@@ -12,6 +12,30 @@ variable "region" {
   type        = string
 }
 
+variable "node_zones" {
+  description = <<-EOT
+    Explicit list of zones within the region where nodes are provisioned.
+    - Leave empty ([]) to let GKE spread nodes across ALL zones in the region
+      (recommended for production — multi-zone high availability).
+    - Set to a single zone (e.g. ["us-east1-b"]) for dev/test to minimise cost
+      by running nodes in one zone only.
+    Examples:
+      []                                   → all zones (regional / HA)
+      ["us-east1-b"]                       → single zone (dev)
+      ["us-east1-b", "us-east1-c"]         → two specific zones
+  EOT
+  type        = list(string)
+  default     = [] # default: GKE selects all zones in the region
+
+  validation {
+    condition = alltrue([
+      for z in var.node_zones :
+      can(regex("^[a-z]+-[a-z]+[0-9]-[a-z]$", z))
+    ])
+    error_message = "Each zone must match the GCP format: <region>-<letter>, e.g. us-east1-b."
+  }
+}
+
 variable "cluster_name" {
   description = "Name of the GKE cluster"
   type        = string
@@ -38,7 +62,7 @@ variable "services_range_name" {
 }
 
 variable "min_node_count" {
-  description = "Minimum number of nodes in the node pool"
+  description = "Minimum number of nodes per zone in the node pool"
   type        = number
   default     = 1
 
@@ -49,7 +73,7 @@ variable "min_node_count" {
 }
 
 variable "max_node_count" {
-  description = "Maximum number of nodes in the node pool"
+  description = "Maximum number of nodes per zone in the node pool"
   type        = number
   default     = 3
 
@@ -106,3 +130,4 @@ variable "labels" {
   type        = map(string)
   default     = {}
 }
+

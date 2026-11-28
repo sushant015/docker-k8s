@@ -25,8 +25,17 @@ output "cluster_ca_certificate" {
 }
 
 output "cluster_location" {
-  description = "The location (region) of the GKE cluster"
+  description = "The region of the GKE cluster (control plane location)"
   value       = google_container_cluster.primary.location
+}
+
+output "node_zones" {
+  description = <<-EOT
+    The zones where node pool nodes are actually running.
+    Matches var.node_zones when explicitly set; otherwise reflects all zones
+    GKE chose within the region.
+  EOT
+  value       = google_container_node_pool.primary_nodes.node_locations
 }
 
 output "node_pool_name" {
