@@ -1,6 +1,6 @@
 # docker-k8s — GKE Platform with Microservices
 
-> Modular, production-grade cloud-native platform on GCP. Infrastructure is cleanly divided into **Core Platform Infrastructure** (GCP APIs, VPC Network, and GKE Cluster) and **Application Delivery** (Kubernetes Namespaces and Helm deployments driven dynamically by environment YAML declarations).
+> Modular, production-grade cloud-native platform on GCP. Infrastructure is cleanly divided into **Global Shared Infrastructure** (Artifact Registry), **Core Platform Infrastructure** (GCP APIs, VPC Network, and private GKE Cluster), and **Application Delivery** (Kubernetes Namespaces and Helm deployments driven dynamically by environment YAML declarations).
 
 ---
 
@@ -10,16 +10,18 @@
 - [Repository Structure](#repository-structure)
 - [Prerequisites](#prerequisites)
 - [Workflow & Quick Start](#workflow--quick-start)
-  - [Step 1: Build Container Images Locally](#step-1-build-container-images-locally)
-  - [Step 2: Provision Core Infrastructure (`terraform/core`)](#step-2-provision-core-infrastructure-terraformcore)
-  - [Step 3: Deploy Microservices (`terraform/environments/dev`)](#step-3-deploy-microservices-terraformenvironmentsdev)
-  - [Step 4: Verify & Access Services](#step-4-verify--access-services)
+  - [Step 1: Provision Global Infrastructure (`terraform/global`)](#step-1-provision-global-infrastructure-terraformglobal)
+  - [Step 2: Build & Push Container Images to Artifact Registry](#step-2-build--push-container-images-to-artifact-registry)
+  - [Step 3: Provision Core Infrastructure (`terraform/core`)](#step-3-provision-core-infrastructure-terraformcore)
+  - [Step 4: Deploy Microservices (`terraform/environments/dev`)](#step-4-deploy-microservices-terraformenvironmentsdev)
+  - [Step 5: Verify & Access Services](#step-5-verify--access-services)
 - [Microservices Catalog](#microservices-catalog)
   - [`news-service`](#news-service)
   - [`weather-service`](#weather-service)
 - [Environment Declarations (`environments/dev/services.yaml`)](#environment-declarations-environmentsdevservicesyaml)
 - [Helm Charts (`helm/`)](#helm-charts-helm)
 - [Terraform Architecture](#terraform-architecture)
+  - [`terraform/global`](#terraformglobal)
   - [`terraform/core`](#terraformcore)
   - [`terraform/environments/dev`](#terraformenvironmentsdev)
   - [`terraform/modules/`](#terraformmodules)
@@ -32,17 +34,30 @@
 
 ## Overview & Architecture
 
-The architecture decouples the lifecycle of the **Kubernetes cluster infrastructure** from the **application deployments**:
+The architecture decouples the lifecycle of the **Artifact Registry**, **Kubernetes cluster infrastructure**, and **application deployments**:
 
 ```
                               ┌────────────────────────────────────────────────────────────┐
                               │                        GCP PROJECT                         │
                               │                                                            │
-  ┌──────────────────┐        │   ┌────────────────────────────────────────────────────┐   │
-  │  terraform/core  │───────▶│   │  Core Infrastructure:                              │   │
-  └──────────────────┘        │   │  • project_services (APIs)                         │   │
-                              │   │  • VPC Network, Subnets, Cloud Router & NAT        │   │
-                              │   │  • GKE Private Cluster & Autoscaling Node Pool     │   │
+  ┌────────────────────┐      │   ┌────────────────────────────────────────────────────┐   │
+  │  terraform/global  │─────▶│   │  Global Infrastructure:                            │   │
+  └────────────────────┘      │   │  • Artifact Registry Docker Repository             │   │
+                              │   │    (us-east1-docker.pkg.dev/.../microservices)     │   │
+                              │   └────────────────────────────────────────────────────┘   │
+                              │                              ▲                             │
+                              │                              │ (docker push linux/amd64)   │
+                              │   ┌──────────────────────────┴─────────────────────────┐   │
+                              │   │  Microservice Container Images:                    │   │
+                              │   │  • news-service:0.1.0                              │   │
+                              │   │  • weather-service:0.1.0                           │   │
+                              │   └────────────────────────────────────────────────────┘   │
+                              │                              ▲                             │
+  ┌────────────────────┐      │   ┌──────────────────────────┴─────────────────────────┐   │
+  │  terraform/core    │─────▶│   │  Core Platform Infrastructure:                     │   │
+  └────────────────────┘      │   │  • VPC Network, Subnets, Cloud Router & NAT        │   │
+                              │   │  • GKE Private Cluster (v1.36.4-gke.2377000)       │   │
+                              │   │  • GKE Node SA with roles/artifactregistry.reader  │   │
                               │   └────────────────────────────────────────────────────┘   │
                               │                              ▲                             │
                               │                              │ (connects to existing GKE)  │
@@ -50,11 +65,11 @@ The architecture decouples the lifecycle of the **Kubernetes cluster infrastruct
   │ environments/dev/       │ │   │  Application Delivery:                             │   │
   │ services.yaml           │ │   │  • Reads services.yaml config                      │   │
   │           │             │ │   │  • gke_namespace module creates target namespace   │   │
-  │           ▼             │ │   │    (var.namespace, e.g. "news")                    │   │
-  │ terraform/environments/ │────▶│  • Helm releases deploy microservices under        │   │
-  │ dev                     │ │   │    that namespace:                                 │   │
-  │                         │ │   │      ├── news-service:local                        │   │
-  │                         │ │   │      └── weather-service:local                     │   │
+  │           ▼             │ │   │    (e.g., "dev-abc")                               │   │
+  │ terraform/environments/ │────▶│  • Helm releases deploy microservices pulling      │   │
+  │ dev                     │ │   │    images from Artifact Registry:                  │   │
+  │                         │ │   │      ├── news-service:0.1.0                        │   │
+  │                         │ │   │      └── weather-service:0.1.0                     │   │
   └─────────────────────────┘ │   └────────────────────────────────────────────────────┘   │
                               └────────────────────────────────────────────────────────────┘
 ```
@@ -67,10 +82,10 @@ The architecture decouples the lifecycle of the **Kubernetes cluster infrastruct
 docker-k8s/
 ├── environments/
 │   └── dev/
-│       └── services.yaml             # Manifest declaring microservices, versions, namespaces & ports
+│       └── services.yaml             # Manifest declaring microservice names & versions (e.g. 0.1.0)
 │
 ├── services/                         # Microservices source code & container definitions
-│   ├── README.md                     # Local Docker build, test & push instructions
+│   ├── README.md                     # Cross-platform Docker build & Artifact Registry push guide
 │   ├── news-service/
 │   │   ├── Dockerfile                # Multi-stage build, non-root user (appuser), /healthz probe
 │   │   ├── package.json
@@ -81,31 +96,36 @@ docker-k8s/
 │       └── src/                      # Express API serving mock weather & forecast data
 │
 ├── helm/                             # Reusable Helm charts
-│   ├── news-service/                 # Deployment, Service, HPA, SA (defaults to local image)
-│   └── weather-service/              # Deployment, Service, HPA, SA (defaults to local image)
+│   ├── news-service/                 # Deployment, Service, HPA, SA (Artifact Registry image references)
+│   └── weather-service/              # Deployment, Service, HPA, SA (Artifact Registry image references)
 │
 └── terraform/
-    ├── README.md                     # Terraform-specific deep dive
+    ├── README.md                     # Terraform-specific deep dive and module docs
+    ├── global/                       # Shared global resources
+    │   ├── main.tf                   # Invokes artifact_registry module
+    │   ├── variables.tf              # project_id, region, repository_id
+    │   ├── outputs.tf                # repository_url, docker_auth_command
+    │   └── terraform.tfvars.example
+    │
     ├── core/                         # Core GKE & Network infrastructure
     │   ├── main.tf                   # Invokes project_services, vpc, and gke modules
-    │   ├── variables.tf              # Cluster sizing, region (us-east), node_zones, CIDRs
-    │   ├── outputs.tf                # Cluster endpoint, CA cert, get_credentials command
-    │   ├── versions.tf               # Google provider constraints
+    │   ├── variables.tf              # Cluster sizing, kubernetes_version, enable_binary_authorization
+    │   ├── outputs.tf                # Cluster endpoint, CA cert, get_credentials command, master_version
     │   └── terraform.tfvars.example
     │
     ├── environments/
     │   └── dev/                      # Application delivery to existing cluster
-    │       ├── main.tf               # Dynamic yamldecode(services.yaml), creates namespaces & helm releases
-    │       ├── variables.tf          # project_id, region, cluster_name, services_config_file
+    │       ├── main.tf               # Dynamic yamldecode(services.yaml), creates namespace & helm releases
+    │       ├── variables.tf          # project_id, region, cluster_name, image_repository_prefix
     │       ├── outputs.tf            # Namespaces created, deployed services & port-forward commands
-    │       ├── versions.tf           # Connects data.google_container_cluster to k8s/helm providers
     │       └── terraform.tfvars.example
     │
     └── modules/                      # Modular building blocks
+        ├── artifact_registry/        # Google Artifact Registry Docker repository
         ├── project_services/         # Idempotently enables GCP service APIs
         ├── vpc/                      # VPC network, secondary ranges, Cloud Router, Cloud NAT
-        ├── gke/                      # Private GKE cluster, single-zone/multi-zone node pool, node SA
-        └── gke_namespace/            # Reusable Kubernetes namespace module with standard labels
+        ├── gke/                      # Private GKE cluster, version pin, node pool, node SA IAM
+        └── gke_namespace/            # Reusable Kubernetes namespace module (kubernetes_namespace_v1)
 ```
 
 ---
@@ -124,59 +144,78 @@ docker-k8s/
 
 ## Workflow & Quick Start
 
-### Step 1: Build Container Images Locally
+### Step 1: Provision Global Infrastructure (`terraform/global`)
 
-Before deploying, build the Docker images for the services on your local machine:
-
-```bash
-cd services
-
-# Build both images
-docker build -t news-service:local ./news-service
-docker build -t weather-service:local ./weather-service
-```
-*(Refer to [`services/README.md`](services/README.md) for local container testing and registry pushing options).*
-
----
-
-### Step 2: Provision Core Infrastructure (`terraform/core`)
-
-This step creates the VPC, Cloud NAT, and the GKE private cluster.
+Provisions shared global resources, specifically the GCP Artifact Registry Docker repository (`microservices`).
 
 ```bash
-cd terraform/core
+cd terraform/global
 
-# Copy sample configuration
 cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars: set your GCP project_id
+# Set project_id and region (us-east1) in terraform.tfvars
 
-# Initialize and apply
 terraform init
 terraform plan
 terraform apply
 ```
 
-After provisioning completes (~10–12 minutes), configure your local `kubectl`:
+---
+
+### Step 2: Build & Push Container Images to Artifact Registry
+
+Configure Docker authentication and build images targeting **`linux/amd64`** so they run properly on GKE's x86_64 worker nodes (especially when building from Apple Silicon Macs):
+
 ```bash
-gcloud container clusters get-credentials gke-dev-cluster \
+# 1. Authenticate Docker with GCP Artifact Registry
+gcloud auth configure-docker us-east1-docker.pkg.dev
+
+# 2. Build & push microservice images
+cd ../../services
+
+docker build --platform linux/amd64 -t us-east1-docker.pkg.dev/YOUR_PROJECT_ID/microservices/news-service:0.1.0 ./news-service
+docker push us-east1-docker.pkg.dev/YOUR_PROJECT_ID/microservices/news-service:0.1.0
+
+docker build --platform linux/amd64 -t us-east1-docker.pkg.dev/YOUR_PROJECT_ID/microservices/weather-service:0.1.0 ./weather-service
+docker push us-east1-docker.pkg.dev/YOUR_PROJECT_ID/microservices/weather-service:0.1.0
+```
+*(Refer to [`services/README.md`](services/README.md) for full details).*
+
+---
+
+### Step 3: Provision Core Infrastructure (`terraform/core`)
+
+This step creates the VPC, Cloud Router, Cloud NAT, and the private GKE cluster with the node pool service account granted `roles/artifactregistry.reader`.
+
+```bash
+cd ../terraform/core
+
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars: set project_id, cluster_name, kubernetes_version (default: 1.36.4-gke.2377000)
+
+terraform init
+terraform plan
+terraform apply
+```
+
+After provisioning completes (~10–12 minutes), configure local `kubectl`:
+```bash
+gcloud container clusters get-credentials gke-dev-abc-cluster \
   --region us-east1 \
   --project YOUR_PROJECT_ID
 ```
 
 ---
 
-### Step 3: Deploy Microservices (`terraform/environments/dev`)
+### Step 4: Deploy Microservices (`terraform/environments/dev`)
 
-This step connects to the **existing** cluster, reads [`environments/dev/services.yaml`](environments/dev/services.yaml), creates the target namespaces, and deploys the Helm releases.
+Connects to the **existing** cluster, reads [`environments/dev/services.yaml`](environments/dev/services.yaml), creates the target namespace (`dev-abc`), and deploys Helm releases pointing to Artifact Registry images.
 
 ```bash
-cd terraform/environments/dev
+cd ../environments/dev
 
-# Copy sample configuration
 cp terraform.tfvars.example terraform.tfvars
-# Ensure project_id and cluster_name match your core infrastructure
+# Set project_id, cluster_name, and image_repository_prefix
 
-# Initialize and apply
 terraform init
 terraform plan
 terraform apply
@@ -184,18 +223,18 @@ terraform apply
 
 ---
 
-### Step 4: Verify & Access Services
+### Step 5: Verify & Access Services
 
 ```bash
 # Check created namespaces
 kubectl get namespaces -l managed-by=terraform
 
-# Check pods in the namespace
-kubectl get pods -n news
+# Check pods in dev-abc namespace
+kubectl get pods -n dev-abc
 
 # Port-forward services to test locally
-kubectl port-forward svc/news-service 3000:80 -n news &
-kubectl port-forward svc/weather-service 3001:80 -n news &
+kubectl port-forward svc/news-service 3000:80 -n dev-abc &
+kubectl port-forward svc/weather-service 3001:80 -n dev-abc &
 
 # Send test requests
 curl http://localhost:3000/api/news
@@ -259,13 +298,20 @@ Each service has a standardized Helm chart in `helm/<service-name>`:
 
 ## Terraform Architecture
 
+### `terraform/global`
+* **Focus**: Shared Global Resources.
+* **Components**:
+  * Provisions Google Artifact Registry Docker repository (`microservices`) in `us-east1` via `modules/artifact_registry`.
+  * Provides outputs for Docker authentication and repository URL.
+
 ### `terraform/core`
 * **Focus**: Cluster and Networking Lifecycle.
 * **Components**:
-  * Enables required Google APIs via `modules/project_services`.
+  * Enables required Google APIs via `modules/project_services` (can be toggled via `enable_apis = false`).
   * Creates VPC and subnets with secondary IP ranges for pods (`10.4.0.0/14`) and services (`10.0.32.0/20`).
   * Cloud Router & Cloud NAT for private nodes outbound connectivity.
-  * Private GKE cluster in `us-east1` with node pool autoscaling (min 1, max 3) constrained to a single zone in dev (`us-east1-b`) to save costs.
+  * Private GKE cluster in `us-east1` with configurable Kubernetes version (`kubernetes_version`, default `1.36.4-gke.2377000`) and configurable Binary Authorization (`enable_binary_authorization`, default `false`).
+  * Dedicated GKE node service account granted `roles/artifactregistry.reader` alongside logging and monitoring roles.
 
 ### `terraform/environments/dev`
 * **Focus**: Application Delivery onto existing cluster.
@@ -273,12 +319,14 @@ Each service has a standardized Helm chart in `helm/<service-name>`:
   * Uses `data "google_container_cluster"` to discover cluster endpoints and credentials dynamically.
   * Configures `kubernetes` and `helm` providers without requiring hardcoded certificates.
   * Dynamically manages namespaces and Helm releases based on `environments/dev/services.yaml`.
+  * Dynamically sets `image.repository` (`${var.image_repository_prefix}/${each.key}`) and `image.tag` (`each.value.version`).
 
 ### `terraform/modules/`
+* **`artifact_registry`**: Google Artifact Registry Docker repository management.
 * **`project_services`**: Idempotent API enablement with `disable_on_destroy = false`.
 * **`vpc`**: Custom VPC network, subnets, Cloud Router, and Cloud NAT.
-* **`gke`**: Private GKE cluster, custom node service account with minimal IAM roles, Shielded VMs, and Workload Identity.
-* **`gke_namespace`**: Standardized Kubernetes namespace creation with organizational metadata.
+* **`gke`**: Private GKE cluster, version pin, node service account with minimal IAM roles, Shielded VMs, and Workload Identity.
+* **`gke_namespace`**: Standardized Kubernetes namespace creation with organizational metadata (`kubernetes_namespace_v1`).
 
 ---
 
@@ -315,14 +363,15 @@ gcloud services enable \
   --project=YOUR_PROJECT_ID
 ```
 
-### 2. Node Pool Pod Scheduling / Image Pull on Remote GKE
-If using remote GKE nodes that cannot reach your local Docker daemon, push the local images to Google Artifact Registry:
+### 2. ImagePullBackOff: "no match for platform in manifest: not found"
+If you build Docker images on Apple Silicon (M-series Macs), Docker defaults to `linux/arm64`. Standard GKE nodes run on `linux/amd64` (x86_64). You must build using `--platform linux/amd64`:
 ```bash
-gcloud auth configure-docker us-east1-docker.pkg.dev
-docker tag news-service:local us-east1-docker.pkg.dev/YOUR_PROJECT/news-service/news-service:0.1.0
-docker push us-east1-docker.pkg.dev/YOUR_PROJECT/news-service/news-service:0.1.0
+docker build --platform linux/amd64 -t us-east1-docker.pkg.dev/YOUR_PROJECT/microservices/news-service:0.1.0 ./news-service
+docker push us-east1-docker.pkg.dev/YOUR_PROJECT/microservices/news-service:0.1.0
 ```
-Update the `image.repository` field in [`environments/dev/services.yaml`](environments/dev/services.yaml) accordingly.
+
+### 3. Binary Authorization Blocks Custom Images
+If GKE logs report admission webhook denial by Binary Authorization, ensure `enable_binary_authorization = false` in `terraform/core/terraform.tfvars` (default) until signing attestors are configured.
 
 ---
 
@@ -330,7 +379,7 @@ Update the `image.repository` field in [`environments/dev/services.yaml`](enviro
 
 * **Private GKE Cluster**: Worker nodes do not have public IP addresses.
 * **Egress Cloud NAT**: Worker nodes route outbound internet access through managed Cloud NAT.
-* **Least-Privilege Node SA**: Nodes run under a dedicated service account without default compute editor permissions.
+* **Least-Privilege Node SA**: Nodes run under a dedicated service account with `roles/artifactregistry.reader` and no default compute editor permissions.
 * **Non-Root Containers**: Dockerfiles enforce `USER appuser` (UID 1000).
 * **Hardened SecurityContext**: Containers enforce `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, and drop all Linux capabilities (`drop: ["ALL"]`).
 * **Shielded Nodes**: Secure Boot and integrity monitoring enabled across all GKE nodes.
@@ -348,12 +397,13 @@ The following tasks are planned for upcoming iterations to evolve this platform 
   * Multi-platform builds (`--platform linux/amd64,linux/arm64`) to ensure seamless execution on Apple Silicon (M-series) workstations and x86 GCP node pools.
   * Secret mounting (`--mount=type=secret`) for secure private dependency ingestion during container build time.
 
-### 2. GCP Artifact Registry Integration & Remote Helm Deployments
+### 2. ✅ [COMPLETED] GCP Artifact Registry Integration & Remote Helm Deployments
 * **Objective**: Replace local Docker images with container images hosted in Google Cloud Artifact Registry.
-* **Key Improvements**:
-  * Add a dedicated Artifact Registry Terraform resource within `terraform/core`.
-  * Create a CI/CD build script or GitHub Actions workflow to tag images with Git commit SHA and push to `us-east1-docker.pkg.dev/<PROJECT_ID>/microservices/`.
-  * Update Helm charts to pull remote images with configurable registry, tag, and image pull secrets where required.
+* **Implemented Solution**:
+  * Created dedicated `terraform/modules/artifact_registry` module and `terraform/global/` configuration to manage the `microservices` Docker repository.
+  * Updated GKE node service account in `terraform/modules/gke` with `roles/artifactregistry.reader`.
+  * Updated `helm/news-service` and `helm/weather-service` values and `terraform/environments/dev/main.tf` to pull `0.1.0` remote images.
+  * Added cross-platform (`--platform linux/amd64`) build and push documentation in [`services/README.md`](services/README.md).
 
 ### 3. Umbrella Helm Chart
 * **Objective**: Eliminate individual standalone Helm charts for each microservice and transition to a centralized **Umbrella Chart**.
@@ -399,6 +449,10 @@ The following tasks are planned for upcoming iterations to evolve this platform 
   * Promote root configurations into parameter-driven modules or adopt a clean directory pattern with environment `.tfvars` files:
     ```bash
     # Single codebase applied with environment inputs
+    terraform apply -var-file=config/dev.tfvars
+    terraform apply -var-file=config/prod.tfvars
+    ```
+  * Integrate Terraform Workspaces or Terragrunt for DRY state management, allowing any environment to provision its own project, GKE cluster, namespace, and applications with zero code duplication.
     terraform apply -var-file=config/dev.tfvars
     terraform apply -var-file=config/prod.tfvars
     ```
