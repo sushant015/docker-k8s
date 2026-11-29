@@ -490,10 +490,15 @@ The following tasks are planned for upcoming iterations to evolve this platform 
     terraform apply -var-file=config/prod.tfvars
     ```
   * Integrate Terraform Workspaces or Terragrunt for DRY state management, allowing any environment to provision its own project, GKE cluster, namespace, and applications with zero code duplication.
-    terraform apply -var-file=config/dev.tfvars
-    terraform apply -var-file=config/prod.tfvars
-    ```
-  * Integrate Terraform Workspaces or Terragrunt for DRY state management, allowing any environment to provision its own project, GKE cluster, namespace, and applications with zero code duplication.
+
+### 7. Istio Service Mesh Integration (mTLS, Zero-Trust, Canary & Observability)
+* **Objective**: Implement Istio Service Mesh to secure inter-service communication with transparent mutual TLS, enforce fine-grained zero-trust authorization, enable advanced traffic shifting, and gain deep visual observability.
+* **Key Improvements**:
+  * **Automatic mTLS & Zero-Trust Security**: Enforce `PeerAuthentication` (STRICT mode) across namespaces so all `news-service` ⟷ `weather-service` traffic is encrypted on the wire with automatically rotated X.509 certificates.
+  * **Service-to-Service Access Control**: Implement `AuthorizationPolicy` CRDs to restrict `weather-service` so only authenticated requests from the `news-service` service account are permitted.
+  * **Canary Traffic Shifting & Resilience**: Leverage `VirtualService` and `DestinationRule` to execute canary rollouts (e.g., 90% v0.1.0, 10% v0.2.0), automated retries, circuit breakers, and fault injection without altering Node.js application code.
+  * **Deep Observability & Service Graph**: Connect Kiali, Prometheus, and Jaeger/Cloud Trace to visualize live inter-service traffic graphs, measure p50/p90/p99 latencies, and trace distributed request lifecycles.
+  * **Istio Ingress Gateway**: Replace standard ingress controllers with an Istio Ingress Gateway supporting unified TLS termination, path routing, and rate-limiting.
 
 ---
 
