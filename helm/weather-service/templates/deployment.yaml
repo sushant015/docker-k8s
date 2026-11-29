@@ -43,6 +43,10 @@ spec:
               protocol: TCP
           env:
             {{- toYaml .Values.env | nindent 12 }}
+            - name: NEWS_SERVICE_URL
+              value: {{ .Values.newsService.url | default "http://news-service" | quote }}
+            - name: NEWS_SERVICE_TIMEOUT_MS
+              value: {{ .Values.newsService.timeoutMs | default 3000 | quote }}
           livenessProbe:
             {{- toYaml .Values.livenessProbe | nindent 12 }}
           readinessProbe:

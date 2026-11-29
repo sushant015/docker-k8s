@@ -32,13 +32,20 @@ app.get("/", (_req, res) => {
   res.json({
     service: SERVICE_NAME,
     version: VERSION,
-    description: "News microservice – mock news articles API",
+    description: "News microservice – mock news articles API with inter-service weather integration",
     endpoints: {
       health: "/healthz",
       readiness: "/readyz",
       news: "/api/news",
       newsById: "/api/news/:id",
       categories: "/api/news/categories/all",
+      newsWithWeather: "/api/news/with-weather?city=Tokyo",
+      articleWithWeather: "/api/news/:id/with-weather",
+      weatherHealthCheck: "/api/news/internal/weather-health",
+    },
+    internalCommunication: {
+      targetService: "weather-service",
+      configuredUrl: process.env.WEATHER_SERVICE_URL || "http://weather-service",
     },
   });
 });

@@ -48,3 +48,15 @@ variable "replica_count_override" {
   type        = number
   default     = 0
 }
+
+variable "enable_load_generator" {
+  description = "Whether to deploy the in-cluster load generator pod to simulate traffic and trace metrics"
+  type        = bool
+  default     = true
+}
+
+variable "load_generator_rate" {
+  description = "Interval in seconds between synthetic requests in the load generator (e.g. 0.5 = ~2 req/s)"
+  type        = string
+  default     = "0.5"
+}

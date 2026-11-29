@@ -43,6 +43,10 @@ spec:
               protocol: TCP
           env:
             {{- toYaml .Values.env | nindent 12 }}
+            - name: WEATHER_SERVICE_URL
+              value: {{ .Values.weatherService.url | default "http://weather-service" | quote }}
+            - name: WEATHER_SERVICE_TIMEOUT_MS
+              value: {{ .Values.weatherService.timeoutMs | default 3000 | quote }}
           livenessProbe:
             {{- toYaml .Values.livenessProbe | nindent 12 }}
           readinessProbe:

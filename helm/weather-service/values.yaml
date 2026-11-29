@@ -87,6 +87,11 @@ env:
   - name: SERVICE_NAME
     value: "weather-service"
 
+# -- Inter-service communication with news-service (internal Kubernetes DNS)
+newsService:
+  url: "http://news-service"
+  timeoutMs: 3000
+
 nodeSelector: {}
 tolerations: []
 affinity: {}

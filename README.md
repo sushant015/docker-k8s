@@ -330,7 +330,7 @@ Each service has a standardized Helm chart in `helm/<service-name>`:
 
 ---
 
-## Testing Endpoints Locally
+## Testing Endpoints Locally & Inter-Service Communication
 
 After port-forwarding with `kubectl port-forward`:
 
@@ -338,14 +338,51 @@ After port-forwarding with `kubectl port-forward`:
 # Test news-service
 curl http://localhost:3000/
 curl http://localhost:3000/api/news | jq
-curl "http://localhost:3000/api/news?category=DevOps" | jq
-curl http://localhost:3000/api/news/categories/all | jq
+
+# Test Inter-Service Communication (news-service calls weather-service over internal DNS)
+curl "http://localhost:3000/api/news/with-weather?city=Tokyo" | jq
+curl "http://localhost:3000/api/news/with-weather?city=London" | jq
+curl http://localhost:3000/api/news/internal/weather-health | jq
 
 # Test weather-service
 curl http://localhost:3001/
 curl http://localhost:3001/api/weather | jq
 curl http://localhost:3001/api/weather/Tokyo | jq
-curl http://localhost:3001/api/weather/alerts/current | jq
+curl "http://localhost:3001/api/weather/Tokyo/with-news" | jq
+curl http://localhost:3001/api/weather/internal/news-health | jq
+```
+
+---
+
+## Load Generation & Traffic Simulation
+
+To visualize real user behavior, observe HPA autoscaling, and trace distributed logs in Google Cloud Logging / GKE Console:
+
+### Option A: In-Cluster Continuous Load Generator Pod (Recommended)
+
+When you deploy via `terraform/environments/dev`, an in-cluster `load-generator` pod is automatically provisioned (`enable_load_generator = true`). It continuously generates realistic traffic across news and weather services, heavily exercising the internal cross-service endpoints.
+
+```bash
+# Stream live logs of the load generator hitting services
+kubectl logs -f deployment/load-generator -n dev-abc
+
+# Inspect server-side access logs showing client requests and inter-service calls
+kubectl logs -f deployment/news-service -n dev-abc
+kubectl logs -f deployment/weather-service -n dev-abc
+```
+
+*(You can also deploy it manually via `kubectl apply -f k8s/load-generator.yaml -n dev-abc`).*
+
+### Option B: Local Load Generation Script
+
+Run the standalone CLI load generation script from your machine:
+
+```bash
+# Run against port-forwarded endpoints (or ingress)
+./scripts/generate-load.sh --news-url http://localhost:3000 --weather-url http://localhost:3001 --rate 0.3
+
+# Run a bounded test of 100 requests
+./scripts/generate-load.sh --count 100 --rate 0.2
 ```
 
 ---
@@ -420,14 +457,14 @@ The following tasks are planned for upcoming iterations to evolve this platform 
     ```
   * Manage global configurations (shared domain, ingress, environment labels, secrets) and per-service overrides from a single, unified `values.yaml`.
 
-### 4. Inter-Service Communication & Service Mesh Readiness
-* **Objective**: Enable direct, secure communication between microservices inside the cluster.
-* **Key Improvements**:
-  * Consume services via Kubernetes in-cluster DNS service discovery:
-    `http://<service-name>.<namespace>.svc.cluster.local:80`
-    *(e.g., `news-service` calling `weather-service.news.svc.cluster.local` to enrich news articles with city weather).*
-  * Implement mutual TLS (mTLS) or Kubernetes `NetworkPolicy` resources to enforce strict zero-trust pod-to-pod communication rules.
-  * Add distributed tracing headers (OpenTelemetry/W3C TraceContext) across service hops.
+### 4. ✅ [COMPLETED] Inter-Service Communication & In-Cluster Load Generation
+* **Objective**: Enable direct, secure communication between microservices inside the cluster and simulate real traffic.
+* **Implemented Solution**:
+  * Implemented cross-service HTTP integration using in-cluster Kubernetes DNS (`http://weather-service.<namespace>.svc.cluster.local:80` and `http://news-service.<namespace>.svc.cluster.local:80`).
+  * Added enriched endpoints (`/api/news/with-weather`, `/api/weather/:city/with-news`) and diagnostic connectivity checks (`/api/news/internal/weather-health`, `/api/weather/internal/news-health`).
+  * Updated Helm charts with configurable target service URLs and wired dynamic FQDN resolution in `terraform/environments/dev/main.tf`.
+  * Created in-cluster `load-generator` Deployment & ConfigMap managed via Terraform (`load_generator.tf`) and Kubernetes manifest (`k8s/load-generator.yaml`).
+  * Developed local CLI load generation script (`scripts/generate-load.sh`) with colored output and statistical summaries.
 
 ### 5. Automated Project Creation with Billing Account in Terraform Core
 * **Objective**: Support full bootstrap automation by creating new GCP projects on demand via Terraform instead of requiring a pre-existing project.

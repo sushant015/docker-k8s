@@ -64,6 +64,15 @@ resource "helm_release" "services" {
     var.replica_count_override > 0 ? [{
       name  = "replicaCount"
       value = tostring(var.replica_count_override)
+    }] : [],
+    # Wire in-cluster internal DNS communication between services
+    each.key == "news-service" ? [{
+      name  = "weatherService.url"
+      value = "http://weather-service.${module.gke_namespace.name}.svc.cluster.local"
+    }] : [],
+    each.key == "weather-service" ? [{
+      name  = "newsService.url"
+      value = "http://news-service.${module.gke_namespace.name}.svc.cluster.local"
     }] : []
   )
 

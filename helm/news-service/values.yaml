@@ -100,6 +100,11 @@ env:
   - name: SERVICE_NAME
     value: "news-service"
 
+# -- Inter-service communication with weather-service (internal Kubernetes DNS)
+weatherService:
+  url: "http://weather-service"
+  timeoutMs: 3000
+
 # -- Node selector
 nodeSelector: {}
 
